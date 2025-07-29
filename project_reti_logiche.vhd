@@ -1,24 +1,3 @@
-----------------------------------------------------------------------------------
--- Company: 
--- Engineer: 
--- 
--- Create Date: 07/29/2025 11:26:34 AM
--- Design Name: 
--- Module Name: project_reti_logiche - Behavioral
--- Project Name: 
--- Target Devices: 
--- Tool Versions: 
--- Description: 
--- 
--- Dependencies: 
--- 
--- Revision:
--- Revision 0.01 - File Created
--- Additional Comments:
--- 
-----------------------------------------------------------------------------------
-
-
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use ieee.numeric_std.all;
@@ -51,12 +30,15 @@ end project_reti_logiche;
 
 architecture Behavioral of project_reti_logiche is
 type STATO is (RST, PR, MRW, PS);
+type array_coeff is array(0 to 6) of std_logic_vector(7 downto 0);
+
 signal state : STATO;
 signal par_idx : unsigned(7 downto 0);
+signal coeff_idx : integer range 0 to 6 := 0;
 
 signal K : STD_LOGIC_VECTOR(15 downto 0);
 signal S : STD_LOGIC;
-
+signal coeff : array_coeff;
 
 begin 
     process(i_clk, i_rst)
@@ -90,6 +72,12 @@ begin
                         K(7 downto 0) <= i_mem_data;
                     elsif par_idx = 2 then
                         S <= i_mem_data(0);
+                        if S = '1' then
+                            par_idx <= to_unsigned(9, 8);
+                        end if;
+                    elsif par_idx > 2 and coeff_idx < 7 then
+                        coeff(coeff_idx) <= i_mem_data;
+                        coeff_idx <= coeff_idx + 1;
                     else
                         o_done <= '1';
                     end if;
