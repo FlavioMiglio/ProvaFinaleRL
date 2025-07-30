@@ -33,9 +33,9 @@ signal coeff : array_coeff;
 
 signal sum_result : STD_LOGIC_VECTOR(17 downto 0);
 
-signal values_start : unsigned(15 downto 0) := (to_unsigned(17,16));
+signal values_start : unsigned(15 downto 0);
 signal results_start : unsigned(15 downto 0);
-signal write_offset : unsigned(7 downto 0) := (others => '0');
+--signal write_offset : unsigned(7 downto 0) := (others => '0');
 signal i : integer range 0 to 65536 := 0;
 signal j : integer range -3 to 3;
 
@@ -56,7 +56,8 @@ begin
                 if state = RST then -- RESET
                     state <= PR;
                     mem_offset <= (others => '0');
-                    values_start <= values_start + unsigned(i_add);
+                    values_start <= to_unsigned(17,16) + unsigned(i_add);
+                    coeff_idx <= 0;
                 elsif state = PR then -- Parameter Read
                     o_mem_addr <= std_logic_vector(unsigned(i_add) + mem_offset);
                     o_mem_en <= '1';
@@ -108,7 +109,7 @@ begin
                     end if;
                     o_mem_en <= '0';
                     
-                    if j=3 then
+                    if j=3 then -- FIXME: Non funzionera per ordine 5 (segnale modificato appena sopra nello stesso ciclo di clock. necessario far passare un ciclo in piu)
                         j <= -3;
                         -- divide by n
                         to_write := (others => '0');
@@ -149,6 +150,14 @@ begin
                                 to_write := std_logic_vector(signed(to_write) + shift_right(signed(sum_result), 10));
                             end if;
                         end if;
+                        
+                       -- if signed(to_write) < -128 then
+                            --to_write := std_logic_vector(to_signed(-128, 18));
+                       --     to_write := (7 => '1', others => '0');
+                       -- elsif signed(to_write) > 127 then
+                            --to_write := std_logic_vector(to_signed(127, 18));
+                       --     to_write := (7 => '0', others => '1');
+                       -- end if;
                         
                         o_mem_addr <= std_logic_vector(results_start + i);
                         o_mem_data <= to_write(7 downto 0);
