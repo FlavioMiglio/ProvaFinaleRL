@@ -1,0 +1,297 @@
+\documentclass{article}
+\usepackage{graphicx} % Required for inserting images
+\usepackage{geometry}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{listings}
+\usepackage{xcolor}
+%\usepackage{wrapfig}
+
+\title{Prova Finale di Reti Logiche}
+\author{Flavio Migliorati (10851787)}
+\date{AA 2024-2025}
+
+\begin{document}
+
+\maketitle
+\tableofcontents
+
+\newpage
+
+\section{Introduzione}
+Il progetto ha come obiettivo la descrizione in VHDL di un componente hardware che, interfacciandosi con una memoria, applichi un filtro differenziale ad una sequenza di valori e memorizzi il risultato.
+
+\subsection{Interfaccia del componente}
+Il componente presenta i seguenti segnali di ingresso:
+\begin{itemize}
+    \item \textit{i\_clk} (1 bit): segnale di clock
+    \item \textit{i\_rst} (1 bit): segnale asincrono di reset
+    \item \textit{i\_start} (1 bit): segnale di avvio della computazione
+    \item \textit{i\_add} (16 bit): indirizzo di partenza dei dati in memoria
+    \item \textit{i\_mem\_data} (8 bit): valore proveniente dalla memoria
+\end{itemize}
+\\
+e i seguenti segnali di uscita:
+\begin{itemize}
+    \item \textit{o\_mem\_addr} (16 bit): indirizzo di memoria per lettura/scrittura
+    \item \textit{o\_mem\_data} (8 bit): valore da salvare in memoria
+    \item \textit{o\_mem\_en} (1 bit): segnale di abilitazione memoria
+    \item \textit{o\_mem\_we} (1 bit): segnale di abilitazione scrittura in memoria
+    \item \textit{o\_done} (1 bit): segnale di fine della computazione
+\end{itemize}
+Inizialmente al componente viene fornito un segnale di reset (\textit{i\_rst} viene alzato e poi abbassato).\\
+Dopo il reset, ogni volta che il segnale \textit{i\_start} viene portato a 1, l'elaborazione dovrà iniziare, e il componente dovrà poi segnalare di aver terminato tramite il segnale \textit{o\_done} (che dovrà rimanere alto finchè \textit{i\_start} è alto).\\\\
+\includegraphics[width=1\linewidth]{segnali_rst_start_done.png}\\
+Questa immagine mostra un esempio dei segnali di comunicazione in un \textit{testbench} con 2 valori.
+%\newpage
+%
+%
+\subsection{Interfaccia con la memoria}
+Il componente può interfacciarsi con la memoria in lettura o in scrittura:\\
+in entrambi i casi il segnale di Enable \textit{o\_mem\_en} deve essere alto e il segnale \textit{o\_mem\_addr} deve contenere l'indirizzo a cui si vuole accedere. Per la scrittura deve essere anche fornito il dato da scrivere sull'uscita \textit{o\_mem\_data} e deve essere alzato il segnale di Write Enable \textit{o\_mem\_we}.\\
+In ogni caso, il valore viene letto/scritto dopo poco più di un ciclo di clock, come è possibile vedere dalla figura sottostante; si rende quindi necessario aspettare un ciclo di clock prima di poter proseguire.\\\\
+\includegraphics[width=0.8\linewidth]{lettura_memoria.png}
+%
+%
+\subsection{Struttura dei dati in memoria}
+Quando il segnale \textit{i\_start} viene alzato, la struttura dei dati in memoria dovrà essere la seguente:\\\\
+\begin{tabularx}{\textwidth}{
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X|
+}
+    \hline
+     K_1 & K_2 & S & C_1 & C_2 & C_3 & ... & C_1_3 & C_1_4 & W_1 & ... & W_k\\
+     \hline
+\end{tabularx}
+\\
+\begin{tabularx}{\textwidth}{
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+}
+     \textit{i\_addr} & \textit{i\_addr+1} & & ... & & & & & & & & \textit{i\_addr+16+k} \\
+\end{tabularx}\\
+
+K\textsubscript{1} e K\textsubscript{2} rappresentano il numero K di dati da elaborare; la cifra meno significativa di S rappresenta l'ordine del filtro differenziale da applicare (0 per filtro di ordine 3, 1 per filtro di ordine 5); C\textsubscript{1}-C\textsubscript{7} sono i coefficienti del filtro di ordine 3, C\textsubscript{8}-C\textsubscript{14} sono i coefficienti del filtro di ordine 5. W\textsubscript{1}-W\textsubscript{k} sono i valori da filtrare.\\
+I risultati della computazione verranno salvati dal componente a partire dall'indirizzo \textit{i\_addr+17+k}, cioè dopo l'ultimo valore di ingresso.\\
+La memoria può indirizzare in totale 65536 valori da 8 bit, quindi in totale è possibile filtrare $(65536-17)/2 = 32759$ valori in una singola elaborazione.
+%
+%
+%
+\subsection{Funzione filtro}
+Il filtro presenta la seguente funzione:
+\[ f(i) = \frac{1}{n} \sum_{j=-I}^{+I} C_j * f[i+j] \qquad
+\textrm{ con } I=
+    \begin{cases} 
+        2 & \text{per filtro di ordine 3}\\
+        3 & \text{per filtro di ordine 5}
+    \end{cases}\]
+Dove $n$ è il coefficiente di normalizzazione (12 per filtro di ordine 3, 60 per filtro di ordine 5); $i$ (che assume valori tra $0$ e $K-1$) è l'indice del valore risultante.\\
+Dato che per il filtro di ordine 3 vale $I=2$, i coefficienti C\textsubscript{1} e C\textsubscript{7} non sono necessari (la sommatoria utilizzerà i coefficienti da C\textsubscript{2} a C\textsubscript{6}).\\
+Quando $i+j$ è fuori dal range W\textsubscript{1}-W\textsubscript{k} delle parole di input, va considerato $f[i+j]=0$\\
+La divisione per n viene approssimata in questo modo:
+\[\frac{1}{n} \approx \begin{cases} 
+        \frac{1}{16}+\frac{1}{64}+\frac{1}{256}+\frac{1}{1024} & \text{per n=12 (filtro 3)}\\
+        \frac{1}{64}+\frac{1}{1024} & \text{per n=60 (filtro 5)}
+\end{cases}\]
+Inoltre, dato che dividendo un numero negativo per 2 tramite shift a destra viene prodotto un troncamento verso -1, se il risultato è negativo bisogna sommare 1 ad ogni shift per evitare che l'errore si amplifichi.\\
+Infine, se il risultato è al di fuori dell'intervallo $[-128; +127]$, esso va saturato al limite di tale intervallo.
+
+\subsection{Esempio di applicazione del filtro}
+% INSERIRE ESEMPIO DI SEQUENZA, FILTRO ECC
+Di seguito un esempio di applicazione del filtro di ordine 3:\vspace{3mm}\\
+Valori dei coefficienti:\vspace{1mm}\\
+\begin{tabularx}{1.01\textwidth}{
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    || >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X|
+}
+    \hline
+     7 & 3 & -2 & -1 & 9 & -10 & 0 & -10 & 11 & 23 & -19 & 24 & 4 & -2\\
+     \hline
+\end{tabularx}
+\\
+\begin{tabularx}{1.02\textwidth}{
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+}
+     C_1 & C_2 & C_3 & C_4 & C_5 & C_6 & C_7 & C_8 & C_9 & C_1_0 & C_1_1 & C_1_2 & C_1_3 & C_1_4 \\
+\end{tabularx}\vspace{3mm}\\
+Valori di input:\vspace{1mm}\\
+\begin{tabularx}{0.7\textwidth}{
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X|
+}
+    \hline
+     -20 & 0 & 66 & -49 & -35 & 16 & -127\\
+     \hline
+\end{tabularx}
+\\
+\begin{tabularx}{0.7\textwidth}{
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+}
+    W_1 & W_2 & W_3 & W_4 & W_5 & W_6 & W_7\\
+\end{tabularx}\vspace{3mm}\\
+Valori attesi in output:\vspace{1mm}\\
+\begin{tabularx}{0.7\textwidth}{
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X
+    | >{\centering\arraybackslash}X|
+}
+    \hline
+     -50 & 92 & -16 & -44 & 127 & -101 & 0\\
+     \hline
+\end{tabularx}
+\\
+\begin{tabularx}{0.7\textwidth}{
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+     >{\centering\arraybackslash}X
+}
+     R_1 & R_2 & R_3 & R_4 & R_5 & R_6 & R_7\\
+\end{tabularx}\vspace{3mm}\\
+Esempio di calcolo del valore R\textsubscript{3} (prima della normalizzazione):
+\[
+    \Bigr[C_2*W_1+C_3*W_2+C_4*W_3+C_5*W_4+C_6*W_5 \Bigr] = \Bigr[ 3*(-20)-2*0-1*66+9*(-49)-10*(-35) \Bigr] = -217
+\]
+Normalizzando (cioè dividendo in modo approssimato per $12$ come mostrato prima) si ottiene $-16$
+% FARE ESEMPIO SHIFT
+%
+%
+%
+\section{Architettura}
+Il componente è implementato come una macchina a stati finiti con 9 stati (v. Figura \ref{fig:fsm}).\\
+Per descriverlo è stato utilizzato un approccio \textit{behavioural}, con un \textit{process} sincronizzato sul fronte di salita del clock (ad eccezione del reset che, da specifica, deve essere asincrono).\\
+\begin{figure}[t]
+    \centering
+    \includegraphics[width=0.8\linewidth]{FSM.png}
+    \caption{Diagramma della macchina a stati}
+    \label{fig:fsm}
+\end{figure}
+\noindent Di seguito l'elenco degli stati con una breve descrizione:
+\begin{itemize}
+    \item \textbf{RST}: Reset:\\
+    In questo stato vengono portati a 0 tutti i segnali interni del componente in preparazione al segnale di inizio elaborazione. La macchina può raggiungere questo stato tramite il segnale asincrono di reset oppure dallo stato \textit{DONE} quando il segnale di start torna a 0. Quando $i\_start = 1$ la macchina passa allo stato \textit{PR}.
+    \item \textbf{PR}: Parameter Read:\\
+    In questo stato viene scritto sull'uscita \textit{o\_mem\_addr} l'indirizzo di memoria da cui dovrà essere letto il parametro e viene alzato il segnale di attivazione della memoria. Lo stato successivo è sempre \textit{PRW}.
+    \item \textbf{PRW}: Parameter Read Wait:\\
+    Questo stato è necessario per aspettare che la memoria renda disponibile il valore da leggere. Dopo questo stato, la macchina passa sempre allo stato \textit{PS}.
+    \item \textbf{PS}: Parameter Save:\\
+    In questo stato il parametro, ora disponibile all'ingresso \textit{i\_mem\_data}, viene assegnato al corrispondente segnale interno al componente in modo da essere disponibile in seguito per la computazione. Se ci sono altri valori da leggere, la macchina torna allo stato \textit{PR}, altrimenti, dopo aver calcolato l'indirizzo di partenza dei risultati, passa allo stato \textit{VR}.
+    \item \textbf{VR}: Value Read:\\
+    In questo stato viene scritto sull'uscita \textit{o\_mem\_addr} l'indirizzo di memoria da cui dovrà essere letto il valore e viene alzato il segnale di attivazione della memoria. Lo stato seguente è sempre \textit{VRW}.
+    \item \textbf{VRW}: Value Read Wait:\\
+    Questo stato, come \textit{PRW}, è necessario per attendere che la memoria renda disponibile il valore da leggere. Dopo questo stato, la macchina passa sempre allo stato \textit{CALC}.
+    \item \textbf{CALC}: Calculation:\\
+    Durante questo stato il valore appena letto, moltiplicato per il corrispondente coefficiente del filtro, viene aggiunto alla sommatoria. Se ci sono ancora valori da sommare si torna allo stato \textit{VR}, altrimenti viene effettuata la normalizzazione (tramite shift a destra), il valore viene preparato sull'uscita \textit{o\_mem\_data} e vengono alzati i segnali di memory enable e write enable, per poi passare allo stato \textit{VWW}.
+    \item \textbf{VWW}: Value Write Wait:\\
+    Questo stato è necessario perché, anche per la scrittura, è necessario aspettare la fine dell'operazione di memoria. Lo stato successivo è \textit{VR} se ci sono altri valori da leggere, altrimenti si passa allo stato \textit{DONE}.
+    \item \textbf{DONE}:\\
+    In questo stato il segnale \textit{o\_done} viene portato a 1. La macchina rimane in questo stato finché il segnale di start rimane alto, per poi tornare, quando esso si abbassa, allo stato \textit{RST}.
+\end{itemize}
+%
+% SEGNALI INTERNI E VARIABLE
+%
+\lstdefinestyle{mystyle}{
+    basicstyle=\ttfamily\footnotesize,
+    numberstyle=\tiny\color{gray},
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+\begin{lstlisting}[language=VHDL, caption=Segnali del componente]
+type STATO is (RST, PR, PRW, PS, VR, VRW, CALC, VWW, DONE);
+type array_coeff is array(0 to 6) of STD_LOGIC_VECTOR(7 downto 0);
+
+signal state : STATO;
+signal mem_offset : integer range 0 to 64;
+signal coeff_idx : integer range 0 to 8;
+
+signal K : STD_LOGIC_VECTOR(15 downto 0);
+signal S : STD_LOGIC;
+signal coeff : array_coeff;
+
+signal sum_result : STD_LOGIC_VECTOR(17 downto 0);
+
+signal values_start : unsigned(15 downto 0);
+signal results_start : unsigned(15 downto 0);
+
+signal i : integer range 0 to 65536;
+signal j : integer range -3 to 4;
+\end{lstlisting}
+
+\section{Risultati Sperimentali}
+
+\section{Conclusioni}
+
+\end{document}
