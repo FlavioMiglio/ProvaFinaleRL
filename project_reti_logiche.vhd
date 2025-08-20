@@ -52,6 +52,16 @@ begin
             o_mem_data <= (others => '0');
             o_mem_we <= '0';
             o_mem_en <= '0';
+            
+            mem_offset <= 0;
+            coeff_idx <= 0;
+            values_start <= (others => '0');
+            results_start <= (others => '0');
+            K <= (others => '0');
+            S <= '0';
+            sum_result <= (others => '0');
+            i <= 0;
+            
         elsif rising_edge(i_clk) then
             if i_start = '1' then
                 if state = RST then -- RESET
