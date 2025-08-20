@@ -122,7 +122,7 @@ begin
                     end if;
                     o_mem_en <= '0';
                     
-                    if j=4 then -- FIXME: Non funzionera per ordine 5 (segnale modificato appena sopra nello stesso ciclo di clock. necessario far passare un ciclo in piu)
+                    if j=4 then
                         j <= -3;
                         -- divide by n
                         to_write := (others => '0');
