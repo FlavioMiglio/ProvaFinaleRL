@@ -7,6 +7,23 @@
 \usepackage{xcolor}
 %\usepackage{wrapfig}
 
+\lstdefinestyle{mystyle}{
+    basicstyle=\ttfamily\footnotesize,
+    numberstyle=\tiny\color{gray},
+    breakatwhitespace=false,         
+    breaklines=true,                 
+    captionpos=b,                    
+    keepspaces=true,                 
+    numbers=left,                    
+    numbersep=5pt,                  
+    showspaces=false,                
+    showstringspaces=false,
+    showtabs=false,                  
+    tabsize=2
+}
+
+\lstset{style=mystyle}
+
 \title{Prova Finale di Reti Logiche}
 \author{Flavio Migliorati (10851787)}
 \date{AA 2024-2025}
@@ -253,23 +270,17 @@ Per descriverlo è stato utilizzato un approccio \textit{behavioural}, con un \t
 %
 % SEGNALI INTERNI E VARIABLE
 %
-\lstdefinestyle{mystyle}{
-    basicstyle=\ttfamily\footnotesize,
-    numberstyle=\tiny\color{gray},
-    breakatwhitespace=false,         
-    breaklines=true,                 
-    captionpos=b,                    
-    keepspaces=true,                 
-    numbers=left,                    
-    numbersep=5pt,                  
-    showspaces=false,                
-    showstringspaces=false,
-    showtabs=false,                  
-    tabsize=2
-}
-
-\lstset{style=mystyle}
-\begin{lstlisting}[language=VHDL, caption=Segnali del componente]
+Il componente utilizza vari \textit{signal} interni (v. Listing \ref{segnali}) per conservare i valori necessari alla computazione. Di seguito l'elenco di tali segnali e una loro breve descrizione:
+\begin{itemize}
+    \item \textbf{state}: segnale che contiene lo stato corrente della FSM
+    \item \textbf{mem\_offset}: indice del parametro attualmente in lettura da memoria
+    \item \textbf{coeff\_idx}: indice corrente per la scrittura nell'array dei coefficienti
+    \item \textbf{K}: numero di valori da elaborare
+    \item \textbf{S}: segnale che rappresenta il tipo di filtro da utilizzare (0 per ilfiltro di ordine 3, 1 per il filtro di ordine 5)
+    \item \textbf{coeff}: array di 7 byte, ognuno rappresentante un coefficiente del filtro (vengono memorizzati solo i coefficienti necessari in base al valore di S)
+    \item \textbf{sum\_result}: segnale in cui viene effettuata la sommatoria della funzione filtro; è un \textit{vector} di $n=18$ bit in modo tale da poter contenere il massimo risultato possibile della sommatoria, che è $-128*-128*7 = 114688$. Il valore massimo rappresentabile in complemento a 2 con $n$ bit è $2^{n-1}-1$ quindi, per $n=18$, $2^{17}-1=131071$
+\end{itemize}
+\begin{lstlisting}[language=VHDL, caption=Segnali del componente, label=segnali]
 type STATO is (RST, PR, PRW, PS, VR, VRW, CALC, VWW, DONE);
 type array_coeff is array(0 to 6) of STD_LOGIC_VECTOR(7 downto 0);
 
