@@ -5,6 +5,8 @@
 \usepackage{amsmath}
 \usepackage{listings}
 \usepackage{xcolor}
+\usepackage{float}
+\usepackage{hyperref}
 %\usepackage{wrapfig}
 
 \lstdefinestyle{mystyle}{
@@ -238,8 +240,10 @@ Normalizzando (cioè dividendo in modo approssimato per $12$ come mostrato prima
 %
 %
 \section{Architettura}
-Il componente è implementato come una macchina a stati finiti con 9 stati (v. Figura \ref{fig:fsm}).\\
-Per descriverlo è stato utilizzato un approccio \textit{behavioural}, con un \textit{process} sincronizzato sul fronte di salita del clock (ad eccezione del reset che, da specifica, deve essere asincrono).\\
+Il componente è implementato come una macchina a stati finiti con 9 stati (v. Figura~\ref{fig:fsm}).\\
+Per descriverlo è stato utilizzato un approccio \textit{behavioural}, con un \textit{process} sincronizzato sul fronte di salita del clock (ad eccezione del reset che, da specifica, deve essere asincrono).
+
+\subsection{Macchina a stati finiti}
 \begin{figure}[t]
     \centering
     \includegraphics[width=0.8\linewidth]{FSM.png}
@@ -267,20 +271,45 @@ Per descriverlo è stato utilizzato un approccio \textit{behavioural}, con un \t
     \item \textbf{DONE}:\\
     In questo stato il segnale \textit{o\_done} viene portato a 1. La macchina rimane in questo stato finché il segnale di start rimane alto, per poi tornare, quando esso si abbassa, allo stato \textit{RST}.
 \end{itemize}
+In fase di sintesi, lo strumento riconosce la macchina a stati e assegna una codifica binaria agli stati (v. Listing~\ref{stati}):\\
+
+\begin{lstlisting}[caption=Codifica degli stati, label=stati]
+INFO: [Synth 8-802] inferred FSM for state register 'state_reg' in module 'project_reti_logiche'
+-------------------------------------------------------------
+                   State |                     New Encoding |
+-------------------------------------------------------------
+                 iSTATE3 |                             0000 |
+                 iSTATE2 |                             0001 |
+                 iSTATE1 |                             0010 |
+                 iSTATE0 |                             0011 |
+                  iSTATE |                             0100 |
+                 iSTATE7 |                             0101 |
+                 iSTATE6 |                             0110 |
+                 iSTATE4 |                             0111 |
+                 iSTATE5 |                             1000 |
+-------------------------------------------------------------
+INFO: [Synth 8-3354] encoded FSM with state register 'state_reg' using encoding 'sequential' in module 'project_reti_logiche'
+\end{lstlisting}
+
 %
 % SEGNALI INTERNI E VARIABLE
 %
-Il componente utilizza vari \textit{signal} interni (v. Listing \ref{segnali}) per conservare i valori necessari alla computazione. Di seguito l'elenco di tali segnali e una loro breve descrizione:
+\subsection{Segnali e variabili}
+Il componente utilizza vari \textit{signal} interni (v. Listing~\ref{segnali}) per conservare i valori necessari alla computazione. Di seguito l'elenco di tali segnali e una loro breve descrizione:
 \begin{itemize}
     \item \textbf{state}: segnale che contiene lo stato corrente della FSM
     \item \textbf{mem\_offset}: indice del parametro attualmente in lettura da memoria
     \item \textbf{coeff\_idx}: indice corrente per la scrittura nell'array dei coefficienti
     \item \textbf{K}: numero di valori da elaborare
-    \item \textbf{S}: segnale che rappresenta il tipo di filtro da utilizzare (0 per ilfiltro di ordine 3, 1 per il filtro di ordine 5)
+    \item \textbf{S}: segnale che rappresenta il tipo di filtro da utilizzare (0 per il     filtro di ordine 3, 1 per il filtro di ordine 5)
     \item \textbf{coeff}: array di 7 byte, ognuno rappresentante un coefficiente del filtro (vengono memorizzati solo i coefficienti necessari in base al valore di S)
     \item \textbf{sum\_result}: segnale in cui viene effettuata la sommatoria della funzione filtro; è un \textit{vector} di $n=18$ bit in modo tale da poter contenere il massimo risultato possibile della sommatoria, che è $-128*-128*7 = 114688$. Il valore massimo rappresentabile in complemento a 2 con $n$ bit è $2^{n-1}-1$ quindi, per $n=18$, $2^{17}-1=131071$
+    \item \textbf{values\_start}: 16 bit che contengono l'indirizzo di memoria a partire dal quale sono memorizzati i valori W\textsubscript{1}-W\textsubscript{K}
+    \item \textbf{results\_start}: indirizzo di memoria del primo risultato R\textsubscript{1}
+    \item \textbf{i}: indice del risultato R\textsubscript{i} attualmente in fase di calcolo
+    \item \textbf{j}: indice della sommatoria della funzione filtro
 \end{itemize}
-\begin{lstlisting}[language=VHDL, caption=Segnali del componente, label=segnali]
+\begin{lstlisting}[language=VHDL, caption=Segnali del componente, label=segnali, floatplacement=t, float]
 type STATO is (RST, PR, PRW, PS, VR, VRW, CALC, VWW, DONE);
 type array_coeff is array(0 to 6) of STD_LOGIC_VECTOR(7 downto 0);
 
@@ -301,6 +330,33 @@ signal i : integer range 0 to 65536;
 signal j : integer range -3 to 4;
 \end{lstlisting}
 
+È stata inoltre usata una \textit{variable} (v. Listing~\ref{variabile}) per contenere il risultato intermedio tra gli shift; è necessaria una variabile perché viene aggiornata più volte all'interno dello stesso ciclo di clock (infatti l'intera normalizzazione viene svolta in un solo ciclo di clock). Gli 8 bit meno significativi di questa variabile rappresentano il risultato e sono quelli che verranno poi scritti in memoria.
+\begin{lstlisting}[language=VHDL, caption=Variabile del process, label=variabile, floatplacement=t, float]
+variable to_write : STD_LOGIC_VECTOR(17 downto 0);
+\end{lstlisting}
+\vspace{3mm}
+
+In fase di sintesi, i segnali e le variabili vengono sintetizzati tramite LUT e registri (v. Listing~\ref{utilization}). Si può inoltre notare che non vengono sintetizzati \textit{latch}.
+
+\begin{lstlisting}[caption=Report Utilization, label=utilization, floatplacement=t, float]
++----------------------------+------+-------+------------+-----------+-------+
+|          Site Type         | Used | Fixed | Prohibited | Available | Util% |
++----------------------------+------+-------+------------+-----------+-------+
+| Slice LUTs*                |  376 |     0 |          0 |    134600 |  0.28 |
+|   LUT as Logic             |  368 |     0 |          0 |    134600 |  0.27 |
+|   LUT as Memory            |    8 |     0 |          0 |     46200 |  0.02 |
+|     LUT as Distributed RAM |    8 |     0 |            |           |       |
+|     LUT as Shift Register  |    0 |     0 |            |           |       |
+| Slice Registers            |  129 |     0 |          0 |    269200 |  0.05 |
+|   Register as Flip Flop    |  129 |     0 |          0 |    269200 |  0.05 |
+|   Register as Latch        |    0 |     0 |          0 |    269200 |  0.00 |
+| F7 Muxes                   |    0 |     0 |          0 |     67300 |  0.00 |
+| F8 Muxes                   |    0 |     0 |          0 |     33650 |  0.00 |
++----------------------------+------+-------+------------+-----------+-------+
+\end{lstlisting}
+
+\subsection{Sintesi del componente}
+Il componente viene correttamente sintetizzato dallo strumento di sintesi di Vivado, 
 \section{Risultati Sperimentali}
 
 \section{Conclusioni}
