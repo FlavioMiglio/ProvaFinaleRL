@@ -72,7 +72,7 @@ In ogni caso, il valore viene letto/scritto dopo poco più di un ciclo di clock,
 \includegraphics[width=0.8\linewidth]{lettura_memoria.png}
 %
 %
-\subsection{Struttura dei dati in memoria}
+\subsection{Struttura dei dati in memoria} \label{subsec:strutturaDati}
 Quando il segnale \textit{i\_start} viene alzato, la struttura dei dati in memoria dovrà essere la seguente:\\\\
 \begin{tabularx}{\textwidth}{
     | >{\centering\arraybackslash}X
@@ -116,7 +116,7 @@ La memoria può indirizzare in totale 65536 valori da 8 bit, quindi in totale è
 %
 %
 %
-\subsection{Funzione filtro}
+\subsection{Funzione filtro} \label{subsec:funzFiltro}
 Il filtro presenta la seguente funzione:
 \[ f(i) = \frac{1}{n} \sum_{j=-I}^{+I} C_j * f[i+j] \qquad
 \textrm{ con } I=
@@ -133,7 +133,8 @@ La divisione per n viene approssimata in questo modo:
         \frac{1}{64}+\frac{1}{1024} & \text{per n=60 (filtro 5)}
 \end{cases}\]
 Inoltre, dato che dividendo un numero negativo per 2 tramite shift a destra viene prodotto un troncamento verso -1, se il risultato è negativo bisogna sommare 1 ad ogni shift per evitare che l'errore si amplifichi.\\
-Infine, se il risultato è al di fuori dell'intervallo $[-128; +127]$, esso va saturato al limite di tale intervallo.
+Infine, se il risultato è al di fuori dell'intervallo $[-128; +127]$, esso va saturato al limite di tale intervallo.\\
+Prima di essere normalizzati i valori possono però eccedere il suddetto intervallo (infatti il valore massimo è $-128*-128*7 = 114688$). È quindi necessario utilizzare un numero di bit adeguato per rappresentare il valore prima di essere normalizzato.
 
 \subsection{Esempio di applicazione del filtro}
 % INSERIRE ESEMPIO DI SEQUENZA, FILTRO ECC
@@ -303,7 +304,7 @@ Il componente utilizza vari \textit{signal} interni (v. Listing~\ref{segnali}) p
     \item \textbf{K}: numero di valori da elaborare
     \item \textbf{S}: segnale che rappresenta il tipo di filtro da utilizzare (0 per il     filtro di ordine 3, 1 per il filtro di ordine 5)
     \item \textbf{coeff}: array di 7 byte, ognuno rappresentante un coefficiente del filtro (vengono memorizzati solo i coefficienti necessari in base al valore di S)
-    \item \textbf{sum\_result}: segnale in cui viene effettuata la sommatoria della funzione filtro; è un \textit{vector} di $n=18$ bit in modo tale da poter contenere il massimo risultato possibile della sommatoria, che è $-128*-128*7 = 114688$. Il valore massimo rappresentabile in complemento a 2 con $n$ bit è $2^{n-1}-1$ quindi, per $n=18$, $2^{17}-1=131071$
+    \item \textbf{sum\_result}: segnale in cui viene effettuata la sommatoria della funzione filtro; è un \textit{vector} di $n=18$ bit in modo tale da poter contenere il massimo risultato possibile della sommatoria, che (come gia discusso nella sezione \ref{subsec:funzFiltro}) è $-128*-128*7 = 114688$. Il valore massimo rappresentabile in complemento a 2 con $n$ bit è $2^{n-1}-1$ quindi, per $n=18$, $2^{17}-1=131071$
     \item \textbf{values\_start}: 16 bit che contengono l'indirizzo di memoria a partire dal quale sono memorizzati i valori W\textsubscript{1}-W\textsubscript{K}
     \item \textbf{results\_start}: indirizzo di memoria del primo risultato R\textsubscript{1}
     \item \textbf{i}: indice del risultato R\textsubscript{i} attualmente in fase di calcolo
@@ -355,10 +356,50 @@ In fase di sintesi, i segnali e le variabili vengono sintetizzati tramite LUT e 
 +----------------------------+------+-------+------------+-----------+-------+
 \end{lstlisting}
 
-\subsection{Sintesi del componente}
-Il componente viene correttamente sintetizzato dallo strumento di sintesi di Vivado, 
+%\subsection{Sintesi del componente}
+%Il componente viene correttamente sintetizzato dallo strumento di sintesi di Vivado e, come discusso prima, 
 \section{Risultati Sperimentali}
 
+\subsection{Sintesi}
+
+% PARLARE DELLA SINTESI E DEI REPORT
+
+\subsection{Testbench}
+Per verificare il corretto funzionamento del componente sono stati usati vari \textit{testbench} in modo da coprire i possibili scenari ed anche eventuali casi limite (ad esempio occupazione di tutta la memoria, reset asincrono durante la computazione, ecc.).
+
+\noindent Tutti i \textit{testbench} testati funzionano correttamente sia in simulazione \textit{behavioural} che in simulazione post-sintesi \textit{functional}.
+
+\noindent Di seguito una breve descrizione di ogni \textit{testbench} usato e dei casi limite che verifica.
+
+\begin{itemize}
+    \item \verb|tb2425.vhd| (da Webeep):\\
+    Il testbench verifica il funzionamento di base del componente, il rispetto del protocollo di comunicazione da parte dei segnali di controllo e il corretto filtraggio di ordine~3 di $K=24$ valori con i coefficienti di esempio presenti nella specifica.
+    \item \verb|filtro3_32759.vhd| e \verb|filtro5_32759.vhd| (dal forum Webeep del corso):\\
+    Questi due \textit{testbench} verificano il corretto funzionamento del componente in caso di occupazione completa della memoria, richiedendo quindi il filtraggio di $K=32759$ valori, rispettivamente con filtro di ordine 3 e 5. (v. sezione \ref{subsec:strutturaDati})
+    \item \verb|TB_Intermedi_Positivi.vhd| e \verb|TB_Intermedi_Negativi.vhd| (dal forum Webeep del corso):\\
+    Per verificare la corretta memorizzazione dei risultati prima della normalizzazione, questi due \textit{testbench} forniscono valori al limite del range sia per i coefficienti del filtro che per le parole di input; per ottenere il massimo valore possibile, il primo \textit{testbench} fornisce -128 come valore sia per i coefficienti del filtro sia per i valori da filtrare, il secondo invece fornisce -128 e 127 rispettivamente. Entrambi utilizzano il filtro di ordine 5 in modo da sfruttare tutto il range $(-3,3)$ della sommatoria del filtro (v. sezione \ref{subsec:funzFiltro}, v. Figura \ref{fig:intermPos}).
+    \item \verb|mark2.vhd| (dal forum Webeep del corso):\\
+    Questo \textit{testbench} verifica il funzionamento del componente in vari casi limite: reset durante la computazione (v. Figura \ref{fig:midReset}), più elaborazioni senza reset intermedio (v. Figura \ref{fig:elabConsec}), troncamento corretto dei valori che eccedono il range $(-128,127)$, primo e ultimo coefficiente del filtro di ordine 3 diversi da 0.
+\end{itemize}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.9\linewidth]{valori_intermedi_positivi.png}
+    \caption{Raggiungimento del massimo valore intermedio positivo}
+    \label{fig:intermPos}
+\end{figure}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{reset_mid_elaboration_mark2.png}
+    \caption{Reset durante l'elaborazione con ripresa successiva della stessa}
+    \label{fig:midReset}
+\end{figure}
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{elaborazioni_consecutive_mark2.png}
+    \caption{Elaborazioni consecutive senza segnale di reset}
+    \label{fig:elabConsec}
+\end{figure}
 \section{Conclusioni}
 
 \end{document}
